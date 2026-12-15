@@ -167,7 +167,14 @@ void NmcCn::fetchForecast(std::shared_ptr<QPromise<std::shared_ptr<Forecast>>> p
                                currentIsWindy = windSpeed > 1.6; // wind faster than 1.6m/s means windy(to human)
                     const ConditionIcons conditionIcon =
                         this->getWeatherConditionIcon(weather[QStringLiteral("img")].toString(), currentIsWindy, currentIsNight);
-                    lastObservation.setConditionIcon(this->getWeatherIcon(conditionIcon));
+                    // nmc.cn currently returns img="9999" (info="-") for many
+                    // stations' current observation. Leave conditionIcon unset
+                    // in that case: the weather applet then falls back to the
+                    // first forecast day's icon instead of showing the
+                    // weather-none-available placeholder in the panel.
+                    if (conditionIcon != NotAvailable) {
+                        lastObservation.setConditionIcon(this->getWeatherIcon(conditionIcon));
+                    }
                     lastObservation.setTemperature(weather[QStringLiteral("temperature")].toDouble());
                     lastObservation.setWindchill(weather[QStringLiteral("feelst")].toDouble());
                     lastObservation.setHumidex(weather[QStringLiteral("feelst")].toDouble());
