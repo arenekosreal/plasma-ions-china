@@ -154,7 +154,6 @@ void NmcCn::fetchForecast(std::shared_ptr<QPromise<std::shared_ptr<Forecast>>> p
                     lastObservation.setObservationTimestamp(
                         QDateTime::fromString(object[QStringLiteral("real")][QStringLiteral("publish_time")].toString(), fullTimeFormat));
                     const QJsonObject weather = object[QStringLiteral("real")][QStringLiteral("weather")].toObject();
-                    lastObservation.setCurrentConditions(weather[QStringLiteral("info")].toString());
                     const QDateTime sunrise = QDateTime::fromString(
                                         object[QStringLiteral("real")][QStringLiteral("sunriseSunset")][QStringLiteral("sunrise")].toString(),
                                         fullTimeFormat),
@@ -168,12 +167,26 @@ void NmcCn::fetchForecast(std::shared_ptr<QPromise<std::shared_ptr<Forecast>>> p
                     const ConditionIcons conditionIcon =
                         this->getWeatherConditionIcon(weather[QStringLiteral("img")].toString(), currentIsWindy, currentIsNight);
                     // nmc.cn currently returns img="9999" (info="-") for many
-                    // stations' current observation. Leave conditionIcon unset
-                    // in that case: the weather applet then falls back to the
-                    // first forecast day's icon instead of showing the
-                    // weather-none-available placeholder in the panel.
+                    // stations' current observation. In that case fall back to
+                    // the current day/night period of the first forecast day
+                    // (data.predict.detail[0]) so the applet shows a real
+                    // weather icon instead of weather-none-available.
                     if (conditionIcon != NotAvailable) {
                         lastObservation.setConditionIcon(this->getWeatherIcon(conditionIcon));
+                        lastObservation.setCurrentConditions(weather[QStringLiteral("info")].toString());
+                    } else {
+                        const QJsonArray observationFallback = object[QStringLiteral("predict")][QStringLiteral("detail")].toArray();
+                        if (!observationFallback.isEmpty()) {
+                            const QJsonObject fallbackWeather = observationFallback
+                                                                    .first()[currentIsNight ? QStringLiteral("night") : QStringLiteral("day")][QStringLiteral("weather")]
+                                                                    .toObject();
+                            const ConditionIcons fallbackIcon = this->getWeatherConditionIcon(
+                                fallbackWeather[QStringLiteral("img")].toString(), currentIsWindy, currentIsNight);
+                            if (fallbackIcon != NotAvailable) {
+                                lastObservation.setConditionIcon(this->getWeatherIcon(fallbackIcon));
+                            }
+                            lastObservation.setCurrentConditions(fallbackWeather[QStringLiteral("info")].toString());
+                        }
                     }
                     lastObservation.setTemperature(weather[QStringLiteral("temperature")].toDouble());
                     lastObservation.setWindchill(weather[QStringLiteral("feelst")].toDouble());
