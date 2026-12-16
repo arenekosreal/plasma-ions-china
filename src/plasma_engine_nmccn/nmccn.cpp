@@ -125,14 +125,32 @@ bool NmcCn::updateIonSource(const QString &source)
                         const qreal windSpeed = object[QStringLiteral("real")][QStringLiteral("wind")][QStringLiteral("speed")].toDouble();
                         const bool currentIsNight = sunset <= now || now < sunrise,
                                    currentIsWindy = windSpeed > 1.6; // wind faster than 1.6m/s means windy(to human)
-                        const ConditionIcons conditionIcon =
+                        ConditionIcons conditionIcon =
                             this->getWeatherConditionIcon(object[QStringLiteral("real")][QStringLiteral("weather")][QStringLiteral("img")].toString(),
                                                           currentIsWindy,
                                                           currentIsNight);
+                        QString conditionInfo = object[QStringLiteral("real")][QStringLiteral("weather")][QStringLiteral("info")].toString();
+                        // nmc.cn currently returns img="9999" (info="-") for
+                        // many stations' current observation. In that case fall
+                        // back to the current day/night period of the first
+                        // forecast day (data.predict.detail[0]).
+                        if (conditionIcon == NotAvailable) {
+                            const QJsonArray observationFallback = object[QStringLiteral("predict")][QStringLiteral("detail")].toArray();
+                            if (!observationFallback.isEmpty()) {
+                                const QJsonObject fallbackWeather = observationFallback
+                                                                        .first()[currentIsNight ? QStringLiteral("night") : QStringLiteral("day")][QStringLiteral("weather")]
+                                                                        .toObject();
+                                const ConditionIcons fallbackIcon = this->getWeatherConditionIcon(
+                                    fallbackWeather[QStringLiteral("img")].toString(), currentIsWindy, currentIsNight);
+                                if (fallbackIcon != NotAvailable) {
+                                    conditionIcon = fallbackIcon;
+                                }
+                                conditionInfo = fallbackWeather[QStringLiteral("info")].toString();
+                            }
+                        }
 
                         data.insert(QStringLiteral("Condition Icon"), this->getWeatherIcon(conditionIcon));
-                        data.insert(QStringLiteral("Current Conditions"),
-                                    object[QStringLiteral("real")][QStringLiteral("weather")][QStringLiteral("info")].toString());
+                        data.insert(QStringLiteral("Current Conditions"), conditionInfo);
                         data.insert(QStringLiteral("Temperature"),
                                     object[QStringLiteral("real")][QStringLiteral("weather")][QStringLiteral("temperature")].toDouble());
                         data.insert(QStringLiteral("Windchill"),
